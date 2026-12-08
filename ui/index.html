@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>换装小屋</title>
+<link rel="icon" href="icon.svg" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<!-- data-mode 决定显示哪套 UI：photo=真人模式（默认） avatar=虚拟形象 -->
+<div class="app" data-mode="photo">
+
+  <!-- ============ 顶栏 ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <img src="icon.svg" alt="" class="brand-icon" />
+      <div class="brand-text">
+        <h1>换装小屋</h1>
+        <p>上传真人照片 · 把衣服点上去看效果</p>
+      </div>
+    </div>
+
+    <div class="mode-switch" id="modeSwitch">
+      <button class="mode-btn active" data-mode="photo">真人模式</button>
+      <button class="mode-btn" data-mode="avatar">模特陈列</button>
+    </div>
+
+    <div class="chars" id="charList"></div>
+
+    <div class="actions">
+      <button class="btn ghost photo-only" id="btnUploadPerson">＋ 上传人物</button>
+      <button class="btn ghost photo-only" id="btnClearPhoto" title="脱掉所有上传的衣物">清空穿搭</button>
+      <button class="btn primary photo-only" id="btnDownloadPhoto" title="把当前效果存成图片">⬇ 下载图片</button>
+
+      <button class="btn ghost avatar-only" id="btnUndo">↶ 撤销</button>
+      <button class="btn ghost avatar-only" id="btnRandom">🎲 随机</button>
+      <button class="btn ghost avatar-only" id="btnClear">清空</button>
+      <button class="btn primary avatar-only" id="btnSave">💾 保存</button>
+    </div>
+  </header>
+
+  <!-- ============ 左：舞台 ============ -->
+  <main class="stage">
+    <!-- 虚拟形象：SVG 纸娃娃（拖放目标） -->
+    <div class="stage-inner avatar-only" id="dropZone">
+      <div class="drop-hint" id="dropHint"><span>松手就穿上</span></div>
+      <svg id="doll" viewBox="0 0 360 620" xmlns="http://www.w3.org/2000/svg">
+        <g id="layer-backpack"></g>
+        <g id="layer-hairBack"></g>
+        <g id="layer-body"></g>
+        <g id="layer-bottom"></g>
+        <g id="layer-shoes"></g>
+        <g id="layer-top"></g>
+        <g id="layer-outer"></g>
+        <g id="layer-accTop"></g>
+        <g id="layer-scarf"></g>
+        <g id="layer-head"></g>
+        <g id="layer-hairFront"></g>
+        <g id="layer-hat"></g>
+        <g id="layer-glasses"></g>
+      </svg>
+      <p class="stage-tip">双击身上的衣服 = 脱下 · 单击 = 选中改色</p>
+    </div>
+
+    <!-- 真人模式：成品图 / 空态引导 / 生成中遮罩 -->
+    <div class="photo-stage photo-only" id="photoStage">
+      <figure class="photo-frame" id="photoFrame" hidden>
+        <img id="photoImg" alt="换装效果" />
+        <figcaption id="photoCaption"></figcaption>
+      </figure>
+
+      <div class="photo-empty" id="photoEmpty">
+        <div class="empty-art">📷</div>
+        <h3>先上传一张真人照片</h3>
+        <p>AI 会把它变成<b>白底 · 全身 · 穿基础装</b>的换装底图<br />正面站立、光线清楚、背景简单的生活照效果最好</p>
+        <button class="btn primary big" id="btnUploadPerson2">选择照片上传</button>
+        <span class="empty-note">首次生成约 20–30 秒</span>
+      </div>
+
+      <!-- 真人换装每次 20–30 秒，不给进度用户会以为卡死 -->
+      <div class="photo-busy" id="photoBusy" hidden>
+        <div class="busy-ring"></div>
+        <p class="busy-title" id="busyTitle">AI 正在处理…</p>
+        <p class="busy-sub" id="busySub">已等待 0 秒</p>
+        <div class="busy-bar"><i></i></div>
+      </div>
+    </div>
+
+    <!-- 当前穿搭（真人模式）：点 × 脱下并重算 -->
+    <aside class="worn-bar photo-only" id="wornBar" hidden>
+      <span class="worn-title">当前穿搭</span>
+      <div class="worn-chips" id="wornChips"></div>
+    </aside>
+
+    <!-- 虚拟形象：色板 -->
+    <aside class="swatch-panel avatar-only" id="swatchPanel" hidden>
+      <div class="swatch-head">
+        <strong id="swatchTitle">已选衣物</strong>
+        <button class="mini" id="btnRemove">脱下</button>
+      </div>
+      <div class="swatches" id="swatchList"></div>
+    </aside>
+  </main>
+
+  <!-- ============ 右：衣橱 ============ -->
+  <aside class="wardrobe">
+    <div class="tabs" id="tabs"></div>
+    <div class="closet" id="closet"></div>
+    <div class="wardrobe-foot" id="footHint">点衣服卡片就给人物换上</div>
+  </aside>
+
+  <!-- ============ 底：画廊 ============ -->
+  <footer class="looks">
+    <div class="looks-head">
+      <strong id="looksTitle">效果画廊</strong>
+      <span id="looksCount"></span>
+      <button id="btnClearLooks" class="looks-clear" title="清空画廊（图片一并删除）" style="display:none">清空</button>
+    </div>
+    <div class="looks-strip" id="looksStrip">
+      <p class="empty">还没有内容</p>
+    </div>
+  </footer>
+
+</div>
+
+<!-- 隐藏文件选择器：人物与服装共用一个，靠 pendingKind 区分用途 -->
+<input type="file" id="filePicker" accept="image/png,image/jpeg,image/webp" hidden />
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

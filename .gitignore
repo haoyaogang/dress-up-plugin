@@ -1,0 +1,34 @@
+# ===== 运行时数据（用户资产，不进版本库）=====
+# 人物 / 衣物 / 成品 / 搭配存档，都是用户自己的图
+data/
+
+# ===== 中间产物 =====
+.tmp/
+*.tmp
+*.bak
+*.bak-*
+*.testbak
+
+# ===== 本地批准标记（HMAC 签名，与机器绑定，换机器就失效）=====
+.approved
+
+# ===== 依赖 =====
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# ===== 系统 =====
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# ===== 编辑器 =====
+.vscode/
+.idea/
+*.swp
+*~
+
+# ===== 日志 =====
+*.log
+npm-debug.log*

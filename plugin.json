@@ -1,0 +1,54 @@
+{
+  "name": "dressup-studio",
+  "version": "1.0.0",
+  "displayName": "换装小屋",
+  "description": "内置人物 + 拖拽衣服换装：从衣橱把衣服拖到人身上即可穿上，支持改色、随机搭配、保存搭配画廊",
+  "type": "embedded",
+  "author": { "name": "taiji" },
+  "license": "MIT",
+
+  "capabilities": ["image.edit"],
+
+  "quickActions": [
+    {
+      "label": "👕 生成上衣",
+      "title": "AI 生成一件上衣，自动插入「上衣」分类",
+      "ask": "描述你想要的上衣，如：红色麻花针织开衫",
+      "skill": "generate-garment",
+      "args": { "slot": "top", "desc": "{{input}}" }
+    },
+    {
+      "label": "👖 生成下装",
+      "title": "AI 生成一件下装，自动插入「下装」分类",
+      "ask": "描述你想要的下装，如：米白色直筒长裤",
+      "skill": "generate-garment",
+      "args": { "slot": "bottom", "desc": "{{input}}" }
+    },
+    {
+      "label": "👗 生成连衣裙",
+      "title": "AI 生成一条连衣裙，自动插入「连衣裙」分类",
+      "ask": "描述你想要的连衣裙，如：黑色小方领中长裙",
+      "skill": "generate-garment",
+      "args": { "slot": "dress", "desc": "{{input}}" }
+    }
+  ],
+
+  "mcp": {
+    "command": "node",
+    "args": ["mcp/server.mjs"],
+    "env": {}
+  },
+
+  "ui": {
+    "entry": "http://127.0.0.1:43995",
+    "menuIcon": "ui/icon.svg",
+    "menuLabel": "换装小屋"
+  },
+
+  "lifecycle": {
+    "startup": "scripts/start.bat",
+    "shutdown": "scripts/stop.bat",
+    "startupUnix": "scripts/start.sh",
+    "shutdownUnix": "scripts/stop.sh"
+  }
+}

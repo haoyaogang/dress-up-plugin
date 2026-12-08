@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="15" fill="#f7e7e3"/>
+  <!-- 左侧：小人 -->
+  <circle cx="21" cy="20" r="7.5" fill="#4a3f45"/>
+  <path d="M21 29 v14" stroke="#4a3f45" stroke-width="8" stroke-linecap="round"/>
+  <path d="M21 33 l-5 7 M21 33 l5 7" stroke="#4a3f45" stroke-width="4" stroke-linecap="round"/>
+  <path d="M21 43 l-4 10 M21 43 l4 10" stroke="#4a3f45" stroke-width="5" stroke-linecap="round"/>
+  <!-- 右侧：一件小裙子（代表换装） -->
+  <path d="M41 20 l7-3 7 3 -2.5 5 -2.5-1.5 v6 h-8 v-6 l-2.5 1.5 z" fill="#e07a90"/>
+  <path d="M40 31 h16 l3.5 13 q-11.5 4 -23 0 z" fill="#e88ea3"/>
+  <path d="M45 33 v10 M52 33 v10" stroke="#f7e7e3" stroke-width="1.4" opacity=".7"/>
+</svg>

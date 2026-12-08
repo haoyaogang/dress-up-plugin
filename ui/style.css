@@ -1,0 +1,1101 @@
+/**
+ * 换装小屋 · 样式（真人优先）
+ *
+ * 设计口径：暖灰底 + 陶土玫瑰强调色 + 大圆角卡片，整体安静，让「真人照片」成为唯一主角。
+ * ★ 类名必须与 ui/photo.js（真人）和 ui/app.js（虚拟）实际生成的 DOM 对齐，
+ *   改一侧必须同步改另一侧，否则面板会退化成裸 DOM（这个坑踩过一次）。
+ * ★ 模式显隐由 .app[data-mode] 控制，.photo-only / .avatar-only 不要单独写 display，
+ *   否则会被这里的 !important 覆盖成常显/常隐。
+ */
+
+:root {
+  --bg: #f4f1ec;
+  --panel: #ffffff;
+  --ink: #332d33;
+  --ink-2: #6f6670;
+  --ink-3: #a49aa3;
+  --line: #ebe4dd;
+  --rose: #c9757f;
+  --rose-2: #e9a6ad;
+  --rose-soft: #fdf2f3;
+  --gold: #c9a86b;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --shadow: 0 2px 6px rgba(60, 45, 50, .04), 0 10px 30px rgba(60, 45, 50, .07);
+  --shadow-up: 0 6px 18px rgba(60, 45, 50, .12);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.55 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 三行两列：顶栏 / 主区 / 画廊
+ *
+ * ★ 衣橱列宽必须弹性，不能写死。
+ *   原因：本面板右侧还要放 AI 对话展位，可用宽度会被压到 850–1100px。
+ *   写死 384px 时实测（真人模式空态）：
+ *     1451px → 舞台 1025 / 衣橱 384（71% : 26%）合理
+ *      920px → 舞台  494 / 衣橱 384（54% : 42%）舞台已偏窄
+ *      840px → 舞台  414 / 衣橱 384（49% : 46%）主次颠倒，衣橱快比舞台宽
+ *   这里用 clamp(292px, 27%, 384px)：
+ *     - 宽屏（≥1420）封顶 384，保持原设计观感
+ *     - 中窄屏按 27% 收缩，舞台始终拿到 >60% 宽度
+ *     - 低于 292px 就停止压缩，否则 2 列卡片各不足 130px、图片看不清
+ *
+ * ★ 为什么用 % 而不是 vw：
+ *   面板跑在 webview 里，vw 算的是「被 AI 对话挤过之后的视口」，
+ *   一旦哪天改成同窗口内嵌，vw 与容器宽会不一致。% 永远相对本容器，稳。 */
+.app {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(292px, 27%, 384px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 14px;
+  grid-template-areas: "top top" "stage wardrobe" "looks looks";
+}
+
+/* 模式显隐：唯一的开关点 */
+.app[data-mode="photo"] .avatar-only { display: none !important; }
+.app[data-mode="avatar"] .photo-only { display: none !important; }
+
+/* ★ 必须显式支持 hidden 属性。
+ *   浏览器默认只有 [hidden] { display: none }（特异性 0,1,0），
+ *   而下面 .photo-busy / .photo-frame / .worn-bar 都写了 display:flex，
+ *   同特异性下后者胜出 → hidden 直接失效。
+ *   曾经的后果：生成遮罩 photoBusy 从开机就一直盖在舞台上（1025×718、z-index:6），
+ *   用户点不到「选择照片上传」按钮，整个面板看起来像卡死。必须带 !important。 */
+[hidden] { display: none !important; }
+
+/* ---------------- 顶栏 ---------------- */
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 10px 18px;
+}
+
+.brand { display: flex; align-items: center; gap: 11px; flex: none; }
+.brand-icon { width: 36px; height: 36px; border-radius: 10px; }
+.brand h1 { margin: 0; font-size: 15.5px; letter-spacing: .6px; }
+.brand p { margin: 0; font-size: 11px; color: var(--ink-3); }
+
+/* 模式切换：药丸形滑块 */
+.mode-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #f3eeea;
+  border-radius: 999px;
+  flex: none;
+}
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: .18s;
+}
+.mode-btn.active {
+  background: var(--panel);
+  color: var(--rose);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(60, 45, 50, .12);
+}
+
+/* 人物条：圆形头像 + 名字，横向滚动 */
+.chars {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+}
+.chars::-webkit-scrollbar { height: 5px; }
+.chars::-webkit-scrollbar-thumb { background: #e0d6cf; border-radius: 9px; }
+
+.person-chip {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: .18s;
+}
+.chip-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #f5f0eb;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: .18s;
+}
+.chip-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.person-chip:hover .chip-avatar { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--rose-2), 0 4px 10px rgba(201,117,127,.2); }
+.person-chip.active .chip-avatar { border-color: var(--rose); box-shadow: 0 0 0 3px rgba(201, 117, 127, .18); }
+.chip-name {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person-chip.active .chip-name { color: var(--rose); font-weight: 600; }
+
+.chip-del {
+  position: absolute;
+  top: -2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(51, 45, 51, .62);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: .15s;
+  padding: 0;
+}
+.person-chip:hover .chip-del { opacity: 1; }
+.chip-del:hover { background: #d64545; }
+
+.person-add, .person-add-inline {
+  flex: none;
+  border: 1.5px dashed #dfd4cc;
+  background: #fbf8f5;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: .18s;
+  font: inherit;
+}
+.person-add {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 19px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.person-add-inline {
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 12.5px;
+}
+.person-add:hover, .person-add-inline:hover {
+  border-color: var(--rose-2);
+  color: var(--rose);
+  background: var(--rose-soft);
+}
+.chars-empty { font-size: 12px; color: var(--ink-3); }
+
+/* 一个人物都没有时，只留一个上传按钮在 660px 宽的槽里左对齐会显得很空 → 居中 */
+.chars:has(> .person-add-inline:only-child) {
+  justify-content: center;
+}
+
+/* 模特条（虚拟模式）：4 款人台的切换按钮
+ * ★ 这几个类名原先在样式表里完全不存在 —— app.js 的 renderChars 写了
+ *   .char-btn / .char-dot / .char-name，CSS 里一个都没有，于是顶部是几个裸 <button>。
+ *   圆点的 background / border-color 由 inline style 注入（palette.body / deep），
+ *   所以这里只管形状与选中态，绝不能给 .char-dot 写死颜色，否则 4 款材质会变成同一色。 */
+.char-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: .16s;
+}
+.char-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--rose-2);
+  color: var(--rose);
+  box-shadow: 0 3px 10px rgba(60, 45, 50, .08);
+}
+.char-btn.active {
+  color: var(--rose);
+  font-weight: 600;
+  background: var(--rose-soft);
+  border-color: var(--rose);
+  box-shadow: 0 0 0 2px rgba(201, 117, 127, .14);
+}
+/* 材质球：外圈实色描边 + 内阴影，看起来像有体积的样块而不是平面圆点 */
+.char-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid;
+  flex: none;
+  box-shadow: inset 0 -3px 5px rgba(0, 0, 0, .22), inset 0 2px 3px rgba(255, 255, 255, .5);
+}
+.char-name { line-height: 1; }
+
+.actions { display: flex; gap: 8px; flex: none; }
+.btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 11px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: .16s;
+  white-space: nowrap;
+}
+.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-up); }
+.btn:active { transform: none; }
+.btn:disabled { opacity: .55; cursor: default; transform: none; box-shadow: none; }
+.btn.ghost { background: #fbf8f5; }
+.btn.primary { background: var(--rose); border-color: var(--rose); color: #fff; }
+.btn.primary:hover { background: #b9646e; }
+.btn.big { padding: 10px 22px; font-size: 14px; border-radius: 12px; }
+
+/* ---------------- 左：舞台 ---------------- */
+.stage {
+  grid-area: stage;
+  position: relative;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 0%, #ffffff 0%, #faf7f3 48%, #f1eae3 100%);
+}
+
+/* 虚拟模式的 SVG 舞台 */
+.stage-inner {
+  position: relative;
+  height: 96%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+#doll { height: 100%; max-height: 100%; width: auto; max-width: 100%; touch-action: none; }
+
+.drop-hint {
+  position: absolute;
+  inset: 6px;
+  border: 2px dashed transparent;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: .18s;
+}
+.drop-hint span {
+  opacity: 0;
+  transform: translateY(6px);
+  background: var(--rose);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 12px;
+  transition: .18s;
+}
+.stage-inner.drag-over .drop-hint { border-color: var(--rose); background: rgba(201, 117, 127, .05); }
+.stage-inner.drag-over .drop-hint span { opacity: 1; transform: none; }
+
+.stage-tip {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-3);
+  background: rgba(255, 255, 255, .8);
+  border-radius: 999px;
+  padding: 3px 12px;
+  white-space: nowrap;
+}
+
+/* 真人模式：成品图舞台 */
+.photo-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 18px 42px;
+}
+
+.photo-frame {
+  margin: 0;
+  height: 100%;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.photo-frame img {
+  max-height: 100%;
+  max-width: 100%;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(60, 45, 50, .08), 0 18px 44px rgba(60, 45, 50, .1);
+  object-fit: contain;
+  display: block;
+  transition: opacity .25s;
+}
+.photo-frame figcaption {
+  position: absolute;
+  bottom: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, .9);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 14px;
+  white-space: nowrap;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(6px);
+}
+
+/* 空态引导
+ * ★ 原来的空态只是个 323×314 的小方块，浮在 1025×655 的舞台中间，
+ *   面积只占 15%，四周全是空 —— 观感上像"页面没加载完"。
+ *   这里改成「照片占位框」：虚线边框 + 3:4 竖版比例，明确暗示"这里将来会放一张人像"，
+ *   视觉占比提到约 25%，且用户一眼知道要做什么。 */
+.photo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 34px 30px 28px;
+  width: min(440px, 100%);
+  border: 2px dashed #e5d9d1;
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .32));
+}
+.empty-art {
+  font-size: 40px;
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(60, 45, 50, .05), 0 10px 26px rgba(60, 45, 50, .08);
+  margin-bottom: 4px;
+}
+.photo-empty h3 { margin: 2px 0 0; font-size: 17px; letter-spacing: .3px; }
+.photo-empty p { margin: 0 0 6px; font-size: 12.5px; color: var(--ink-2); line-height: 1.75; }
+.photo-empty b { color: var(--rose); font-weight: 600; }
+/* 按钮下方的小字说明（原来完全没有样式，是一行裸文字） */
+.empty-note {
+  font-size: 11px;
+  color: var(--ink-3);
+  letter-spacing: .2px;
+}
+
+/* 生成中遮罩：真人换装 20–30 秒，没有明确进度用户会以为卡死 */
+.photo-busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(250, 247, 243, .84);
+  backdrop-filter: blur(5px);
+  z-index: 6;
+}
+.busy-ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid #f0e3e4;
+  border-top-color: var(--rose);
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.busy-title { margin: 2px 0 0; font-size: 13.5px; font-weight: 600; }
+.busy-sub { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.busy-bar {
+  width: 180px;
+  height: 4px;
+  border-radius: 99px;
+  background: #efe4e4;
+  overflow: hidden;
+}
+.busy-bar i {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--rose-2), var(--rose));
+  animation: slide 1.4s ease-in-out infinite;
+}
+@keyframes slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+
+/* 已穿清单：浮在舞台底部 */
+.worn-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 2px 10px rgba(60, 45, 50, .08);
+  backdrop-filter: blur(8px);
+  overflow-x: auto;
+}
+.worn-title { font-size: 11px; color: var(--ink-3); flex: none; }
+.worn-chips { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.worn-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--rose-soft);
+  color: var(--rose);
+  border-radius: 999px;
+  padding: 3px 5px 3px 10px;
+  font-size: 11.5px;
+}
+.worn-chip button {
+  border: none;
+  background: rgba(201, 117, 127, .16);
+  color: var(--rose);
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.worn-chip button:hover { background: var(--rose); color: #fff; }
+
+/* 虚拟模式的色板 */
+.garment { cursor: pointer; }
+.garment.selected { filter: drop-shadow(0 0 3px var(--rose)) drop-shadow(0 0 6px rgba(201, 117, 127, .55)); }
+.swatch-panel {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: var(--shadow-up);
+  padding: 10px 12px;
+  min-width: 176px;
+}
+.swatch-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.swatch-head strong { font-size: 12px; }
+.mini {
+  border: none;
+  background: var(--rose-soft);
+  color: var(--rose);
+  border-radius: 8px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.mini:hover { background: var(--rose); color: #fff; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition: .14s;
+  padding: 0;
+}
+.swatch:hover { transform: scale(1.14); }
+.swatch.active { box-shadow: 0 0 0 2px var(--rose); }
+
+/* ============================================================
+ * 右：衣橱
+ * ★ 这一整块样式原先完全缺失 —— DOM 里有 .wardrobe/.tabs/.closet/.card，
+ *   但 CSS 写到「虚拟模式的色板」就结束了，于是右栏是裸 DOM：
+ *   tab 是浏览器默认灰按钮、卡片没有边框和缩略图容器、整栏 700px 大白板。
+ *   类名全部来自 photo.js 的 renderCloset / renderTabs 与 app.js 的同类渲染，
+ *   改一边必须同步另一边。
+ * ============================================================ */
+
+.wardrobe {
+  grid-area: wardrobe;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;              /* grid 子项默认 min-height:auto，不加这行内容会溢出容器 */
+  padding: 14px;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* 部位标签：横向滚动，不换行（7 个部位塞不进 356px）
+ * ★ 为什么光有 overflow-x:auto 不够用：
+ *   滚动条被下面的 scrollbar-width:none 隐藏了（视觉干净），
+ *   于是鼠标用户唯一能横向滚的办法是 Shift+滚轮 —— 没人会去试，
+ *   表现出来就是「鞋子和配饰被挡住，滑不过来」。
+ *   所以由 app.js 的 bindTabsScroll() 接管：滚轮映射横向、按住可拖。
+ *   这里配套给 grab 手势与两端渐隐（can-left / can-right 由 JS 增删）。 */
+.tabs {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  cursor: grab;
+  overscroll-behavior-x: contain;   /* 滚到尽头不把滚动手势传给外层 */
+  touch-action: pan-x;
+}
+.tabs::-webkit-scrollbar { display: none; }
+/* 拖拽中：去掉平滑、换成抓取手势，让位移跟手不滞后 */
+.tabs.dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  user-select: none;   /* 否则横向拖会把 tab 文字选中，一片蓝底 */
+}
+.tabs.dragging .tab { pointer-events: none; }  /* 拖动时别让 tab 抢 hover 高亮 */
+/* 两端渐隐：只出现在「还能继续滚」的那一侧，作为可滚动提示 */
+.tabs.can-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+}
+.tabs.can-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+.tabs.can-left.can-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
+
+.tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fbf8f5;
+  color: var(--ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: .16s;
+}
+.tab:hover { border-color: var(--rose-2); color: var(--rose); }
+.tab.active {
+  background: var(--rose);
+  border-color: var(--rose);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(201, 117, 127, .28);
+}
+
+/* 该部位已有几件衣服 */
+.tab-count {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(51, 45, 51, .1);
+  color: var(--ink-2);
+}
+.tab.active .tab-count { background: rgba(255, 255, 255, .28); color: #fff; }
+
+/* 卡片网格 */
+.closet {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* ★ 必须显式 max-content。
+   *   默认 auto 行高在「固定高度的 grid 容器」里会被压缩：实测 7 张卡时
+   *   行高从 195px 被压到 108px，而卡内图片（aspect-ratio 撑出的 154px）不会缩，
+   *   多出来的部分被 .card 的 overflow:hidden 裁掉 → 卡片显示半张图。
+   *   写 max-content 后行高按内容定，超出容器就正常滚动。 */
+  grid-auto-rows: max-content;
+  gap: 10px;
+  align-content: start;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+.closet::-webkit-scrollbar { width: 6px; }
+.closet::-webkit-scrollbar-thumb { background: #e0d6cf; border-radius: 9px; }
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: .16s;
+}
+.card:hover {
+  transform: translateY(-2px);
+  border-color: var(--rose-2);
+  box-shadow: 0 4px 14px rgba(60, 45, 50, .1);
+}
+.card.worn {
+  border-color: var(--rose);
+  box-shadow: 0 0 0 2px rgba(201, 117, 127, .16);
+}
+
+.card-art {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  display: block;
+  border-radius: 10px;
+  background: #faf7f3;
+}
+.card-name {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 上传卡：虚线占位，永远排在队首 */
+.card-upload {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 118px;
+  border-style: dashed;
+  border-color: #dfd4cc;
+  background: #fdfbf9;
+  color: var(--ink-3);
+}
+.card-upload:hover { color: var(--rose); background: var(--rose-soft); }
+.card-upload .card-name { color: inherit; }
+.upload-plus { font-size: 24px; line-height: 1; }
+
+/* 只有上传卡时把它铺满整行，避免旁边空一个格子显得像没加载出来 */
+.closet > .card-upload:only-child {
+  grid-column: 1 / -1;
+  min-height: 150px;
+}
+
+/* 空衣橱补充说明
+ * ★ 空态时衣橱内容只占容器约 27%，下面 400 多像素全白，像没加载完。
+ *   这里用伪元素补一块「怎么用」的说明，把纵向空间填起来；
+ *   :has 保证只在真空态出现，一旦有衣服就自动消失，不需要 JS 参与。 */
+.closet:has(> .card-upload:only-child)::after {
+  content: "① 按部位上传衣服照片　② 点卡片立即换上　③ 再点一次脱下";
+  grid-column: 1 / -1;
+  padding: 16px 14px;
+  border-radius: 14px;
+  background: #fbf8f5;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.9;
+  text-align: center;
+  letter-spacing: .2px;
+}
+
+.card-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #fff;
+  background: var(--rose);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* 删除按钮：平时藏着，hover / 键盘聚焦才出现，避免误点 */
+.card-del,
+.look-del {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: #fff;
+  background: rgba(51, 45, 51, .62);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0;
+  transition: .15s;
+}
+.card-del { top: 6px; right: 6px; }
+.card:hover .card-del,
+.card-del:focus-visible,
+.look:hover .look-del,
+.look-del:focus-visible { opacity: 1; }
+.card-del:hover,
+.look-del:hover { background: #d64545; }
+
+.wardrobe-foot {
+  flex: none;
+  padding-top: 2px;
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* 生成中：整栏置灰禁点，避免连点叠加出多个请求（photo.js 会加 body.is-busy） */
+body.is-busy .closet,
+body.is-busy .tabs { pointer-events: none; opacity: .5; }
+body.is-busy .wardrobe-foot { opacity: .5; }
+
+/* ============================================================
+ * 底：效果画廊
+ * ★ 原先同样完全没有样式，缩略图会按原图尺寸铺开、把页面挤变形。
+ * ============================================================ */
+
+.looks {
+  grid-area: looks;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px 12px;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.looks-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.looks-head strong { font-size: 13px; letter-spacing: .3px; }
+#looksCount { font-size: 11px; color: var(--ink-3); }
+
+/* 「清空画廊」：贴右，弱化到不抢注意力，hover 才变红提示危险 */
+.looks-clear {
+  margin-left: auto;
+  padding: 2px 9px;
+  font-size: 11px;
+  color: var(--ink-3);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: .15s;
+}
+.looks-clear:hover {
+  color: #d64545;
+  border-color: #e8b4b4;
+  background: #fdf2f2;
+}
+.looks-clear:disabled { opacity: .5; cursor: default; }
+
+.looks-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 84px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.looks-strip::-webkit-scrollbar { height: 6px; }
+.looks-strip::-webkit-scrollbar-thumb { background: #e0d6cf; border-radius: 9px; }
+
+/* 空态：占满整条，避免缩成一小坨 */
+.looks-strip .empty {
+  width: 100%;
+  margin: 0;
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.look {
+  position: relative;
+  flex: none;
+  margin: 0;
+  height: 84px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #faf7f3;
+  cursor: pointer;
+  transition: .16s;
+}
+.look:hover {
+  transform: translateY(-2px);
+  border-color: var(--rose-2);
+  box-shadow: 0 4px 14px rgba(60, 45, 50, .12);
+}
+.look img {
+  height: 84px;
+  width: auto;
+  max-width: 150px;
+  object-fit: cover;
+  display: block;
+}
+.look figcaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 6px 3px;
+  font-size: 10px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .6));
+}
+.look-del { top: 4px; right: 4px; }
+
+/* ============================================================
+ * 响应式：面板宽度自适应
+ *
+ * ★ 为什么这段必须放在文件最末尾：
+ *   媒体查询本身不提升特异性。若写在中间（比如紧跟 .app 之后），
+ *   后面定义的 .btn / .looks / .mode-btn 基础规则会在同特异性下覆盖它，
+ *   实测表现为「断点命中但样式完全不生效」（按钮字号仍是 13px）。
+ *   放末尾 → 天然胜出，不需要满屏 !important。
+ *
+ * ★ 为什么所有断点都按「面板宽度」而不是设备宽度设计：
+ *   本面板右侧将来要放 AI 对话展位，可用宽度是被挤出来的，
+ *   与屏幕物理尺寸无关。同一台机器上开关对话面板，可用宽度就会跳一个档，
+ *   所以只按「当前可用宽度」来降级，不假设是谁在用什么设备。
+ *
+ * ★ 降级顺序遵循「先丢装饰，后丢功能」：
+ *   1080 只隐藏品牌副标题（纯装饰）；
+ *    900 收按钮内边距、缩画廊缩略图（不丢信息，只变紧凑）；
+ *    780 左右分栏不再成立 → 改上下堆叠（功能全保留）。
+ * ============================================================ */
+
+/* 一级（≤1080）：顶栏瘦身。实测顶栏不挤的最小需求 ≈983px，
+ * 隐藏副标题后降到 ≈900px，这段区间靠它就够 */
+@media (max-width: 1080px) {
+  .brand p { display: none; }          /* 副标题是装饰，隐藏省约 80px */
+  .topbar { gap: 12px; padding: 10px 14px; }
+  .app { gap: 12px; padding: 12px; }
+}
+
+/* 二级（≤900）：收紧控件与画廊，把竖直空间还给舞台 */
+@media (max-width: 900px) {
+  .btn { padding: 7px 11px; font-size: 12.5px; }
+  .btn.big { padding: 9px 18px; font-size: 13.5px; }
+  .actions { gap: 6px; }
+  .mode-btn { padding: 5px 10px; font-size: 12px; }
+  .looks { padding: 8px 12px 10px; }
+  .looks-strip { min-height: 72px; }
+  .look { height: 72px; }
+  .look img { height: 72px; }
+  .stage-tip { font-size: 10px; padding: 2px 9px; }
+  /* 顶栏一挤，人物头像 46px 就显得笨重，收到 40px */
+  .chip-avatar { width: 40px; height: 40px; }
+  .person-add { width: 40px; height: 40px; font-size: 17px; }
+}
+
+/* 三级（≤780）：舞台已不足 400px，放人像就太小了 → 改为上下堆叠。
+ * 舞台在上（占剩余高度），衣橱与画廊在下方，各自内部滚动。
+ *
+ * ★ 衣橱高度用 clamp(168px, 26vh, 240px) 而不是写死 260px：
+ *   实测 761×781 的窗口下，写死 260px 会把舞台压到只剩 235px，
+ *   而空态内容需要 282px → 空态直接顶出去（实测 emptyFits:false）。
+ *   改成跟随视口高度后，矮窗口自动让位给舞台，高窗口也不会把衣橱撑得过大。
+ *
+ * ★ 画廊在堆叠模式下必须缩，否则它 + 衣橱 + 两行顶栏会把舞台挤没。 */
+@media (max-width: 780px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(200px, 1fr) clamp(168px, 26vh, 240px) auto;
+    grid-template-areas: "top" "stage" "wardrobe" "looks";
+  }
+  /* 堆叠后衣橱横向变宽，卡片自动多列，避免一排只 2 个显得空旷 */
+  .closet { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  /* 顶栏两行：品牌+模式+动作一行，人物条独占第二行 */
+  .topbar { flex-wrap: wrap; row-gap: 8px; }
+  .brand { order: 1; }
+  .mode-switch { order: 2; }
+  .actions { order: 3; margin-left: auto; }
+  .chars { order: 4; flex-basis: 100%; }
+  /* 堆叠后顶栏占两行，人物头像再小一档，把高度还给舞台 */
+  .chip-avatar { width: 36px; height: 36px; }
+  .person-add { width: 36px; height: 36px; font-size: 15px; }
+  /* 画廊压扁：60px 缩略图仍能看清是谁，但省下约 30px 给舞台 */
+  .looks { padding: 6px 12px 8px; }
+  .looks-strip { min-height: 62px; }
+  .look { height: 62px; }
+  .look img { height: 62px; }
+  /* 空衣橱那块说明文字窄屏会挤成多行，收窄内边距 */
+  .closet:has(> .card-upload:only-child)::after { padding: 12px 10px; line-height: 1.7; }
+  /* 舞台空态跟随舞台高度收缩，避免在矮舞台上顶出去 */
+  .photo-empty { padding: 22px 18px 20px; gap: 8px; }
+  .empty-art { width: 68px; height: 68px; font-size: 30px; }
+  .photo-empty h3 { font-size: 15px; }
+}
+
+/* ★ 空态时舞台不需要给 figcaption 预留底部 42px。
+ *   .photo-stage 的 padding-bottom:42px 是为图注（bottom:-30px）留的空间，
+ *   空态没有图注，白占 42px；矮舞台上这 42px 往往就是"放不下 vs 放得下"的分界。
+ *   photo.js 用 inline style 控制显隐（display:flex / display:none），
+ *   这里用 :not([style*="none"]) 精确识别「空态可见」。 */
+.photo-stage:has(> .photo-empty:not([style*="none"])) { padding-bottom: 18px; }
+
+/* ============================================================
+ * 轻提示 toast
+ *
+ * ★★ 这段以前**完全不存在**，是个真 bug：
+ *   HTML 里有 <div class="toast" id="toast"></div>，JS 里一直在调
+ *   toast('删除失败：…') / classList.add('show')，但 CSS 里没有任何
+ *   .toast 规则 → 它就是文档流里的普通 div：
+ *     · 有文字时撑在页面最底部，用户要滚到底才看得到；
+ *     · .show 类加了也没有任何视觉变化（没有 opacity/transform 可过渡）。
+ *   于是所有操作反馈（删除、保存、换装失败、上传失败…共 20 多处）
+ *   用户全都看不到 —— 体感就是「点了没反应」。
+ *
+ * 现在补成标准做法：fixed 底部居中、默认透明不可点、加 .show 淡入。
+ * ============================================================ */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%) translateY(10px);
+  z-index: 9999;
+  max-width: min(420px, 82vw);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(38, 32, 36, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+  word-break: break-word;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+/* 失败提示：换成红色调，一眼区分「成功了」还是「出错了」 */
+.toast.err {
+  background: rgba(150, 36, 36, 0.95);
+  border-color: rgba(255, 170, 170, 0.45);
+}
+
+/* ★ 矮视口 + 窄宽度：分级放弃次要信息，先丢装饰、最后才丢说明。
+ *   实测（761 宽，空态 440×282）：
+ *      vh=781 → 舞台 299px，完整空态装得下 → 什么都不藏
+ *      vh=750 → 舞台 288px，差 6px 装不下 → 只藏「耗时提示」，省 16px
+ *      vh=700 → 舞台 251px，还要再省 44px → 连说明段落一起藏
+ *   所以断点必须分两级；一刀切在 860 以内全藏，会让 781 高的正常窗口
+ *   看不到「AI 会把它变成白底全身」这句关键引导（我第一版就犯了这个错）。 */
+@media (max-width: 780px) and (max-height: 800px) {
+  .photo-empty { padding: 18px 16px 16px; }
+  .empty-note { display: none; }          /* 第一级：只藏耗时提示 */
+}
+
+@media (max-width: 780px) and (max-height: 730px) {
+  .photo-empty { padding: 16px 16px 14px; gap: 6px; }
+  .photo-empty p { display: none; }       /* 第二级：说明段落也让位给按钮 */
+  .empty-art { width: 46px; height: 46px; font-size: 21px; margin-bottom: 0; }
+  .photo-empty h3 { font-size: 14.5px; margin: 0; }
+  .btn.big { padding: 8px 18px; font-size: 13px; }
+}
+
+/* 四级（≤620）：连堆叠都紧了 —— 顶栏动作按钮开始换行，画廊进一步压扁。
+ * 这个宽度一般只在「AI 对话展位开得很大」时出现，保证不横向溢出即可。 */
+@media (max-width: 620px) {
+  .app { padding: 8px; gap: 8px; }
+  .topbar { padding: 8px 10px; gap: 8px; }
+  .actions { flex-wrap: wrap; row-gap: 6px; margin-left: 0; flex-basis: 100%; }
+  .brand h1 { font-size: 14px; }
+  .looks { padding: 6px 10px 8px; }
+  .looks-strip { min-height: 54px; }
+  .look { height: 54px; }
+  .look img { height: 54px; }
+  .wardrobe { padding: 10px; }
+  .card-art { border-radius: 8px; }
+}
