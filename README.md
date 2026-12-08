@@ -16,15 +16,28 @@
 
 ## 📸 界面预览
 
-> 截图待补充（`docs/images/` 目录）
+### 真人模式 · 三栏布局
 
-| 虚拟模式 · 拖拽换装 | 真人模式 · AI 试穿 |
-|---|---|
-| `docs/images/panel-virtual.png` | `docs/images/panel-photo.png` |
+![真人模式：左侧 AI 助手、中间画布、右侧衣橱](docs/images/ai-assistant.jpg)
 
-| 右侧 AI 助手 · 一句话生成新衣服 | 泰智 Agent 主界面 |
-|---|---|
-| `docs/images/ai-assistant.png` | `docs/images/agent-home.png` |
+> **左栏跟 AI 说「换件红色针织开衫」，中间立刻出图，右栏点一下就能换。**
+> 三栏各司其职：AI 负责「造」，画布负责「看」，衣橱负责「选」。
+> 注意左下角「换装小屋 插件模式已激活」—— 它跑在泰智 Agent 的对话里，不是独立应用。
+
+### 真人模式 · 效果画廊
+
+![效果画廊：27 套历史成品，同一套再点秒出](docs/images/panel-photo.jpg)
+
+> 每次换装约 20~30 秒，成品自动进画廊。
+> **同一套衣服再点会命中缓存秒出** —— 换色、换搭配时不用重复等。
+> 支持任意人物：上传一张人像，衣橱里的衣服都能试。
+
+### 泰极 AI 官网
+
+![泰极 AI 官网](docs/images/website.jpg)
+
+> 换装小屋是 [泰极 AI](https://www.taleagentai.com/) 生态的一部分。
+> 官网可下载泰智 Agent（Windows / macOS），装好后从左侧菜单进入「换装小屋」。
 
 ---
 
